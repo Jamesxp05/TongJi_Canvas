@@ -56,7 +56,7 @@ private extension Array where Element: PinnableListItem {
         let boundary = firstUnpinnedIndex
         let isPinned = first < boundary
         guard isPinned == (last < boundary) else { return nil }
-        let target = isPinned ? min(destination, boundary) : max(destination, boundary)
+        let target = isPinned ? Swift.min(destination, boundary) : Swift.max(destination, boundary)
         var reordered = self
         reordered.move(fromOffsets: source, toOffset: target)
         return reordered
