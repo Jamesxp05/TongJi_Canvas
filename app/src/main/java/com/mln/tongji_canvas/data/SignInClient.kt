@@ -2,6 +2,7 @@ package com.mln.tongji_canvas.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,25 +27,38 @@ object SignInClient {
     private val sessionCookie = Regex("(?:^|;)\\s*_canvas_middle_session=([^;\\s]+)")
     private val failure = Regex("签到失败\\s*[:：]\\s*([^\\s<]+)")
 
-    fun validTarget(url: String): Boolean {
-        val target = url.toHttpUrlOrNull() ?: return false
-        return target.scheme == "https" && target.host == "canvas.tongji.edu.cn" &&
-            target.encodedPath == "/lms/mobile/forscan" &&
-            !target.queryParameter("courseCode").isNullOrBlank() &&
-            !target.queryParameter("rollCallToken").isNullOrBlank()
+    private val validScanPaths = setOf("/lms/mobile/forscan", "/lms/mobile/forscan/")
+
+    // Classroom QR codes use this endpoint both with and without a trailing slash.
+    private fun parseTarget(url: String): HttpUrl? {
+        val target = url.trim().toHttpUrlOrNull() ?: return null
+        val hasValidCourseCode = target.queryParameterValues("courseCode").singleOrNull()?.isNotBlank() == true
+        val hasValidRollCallToken = target.queryParameterValues("rollCallToken").singleOrNull()?.isNotBlank() == true
+        return target.takeIf {
+            it.scheme == "https" &&
+                it.host == "canvas.tongji.edu.cn" &&
+                it.port == 443 &&
+                it.username.isEmpty() &&
+                it.password.isEmpty() &&
+                it.encodedPath in validScanPaths &&
+                hasValidCourseCode &&
+                hasValidRollCallToken
+        }
     }
+
+    fun validTarget(url: String): Boolean = parseTarget(url) != null
 
     suspend fun sign(session: UserSession, url: String): SignResult = withContext(Dispatchers.IO) {
         val started = System.nanoTime()
         fun result(status: SignStatus, message: String, code: Int? = null, course: String? = null) =
             SignResult(status, message, code, (System.nanoTime() - started) / 1_000_000, course)
-        if (!validTarget(url)) return@withContext result(SignStatus.FAILED, "签到二维码无效")
+        val target = parseTarget(url) ?: return@withContext result(SignStatus.FAILED, "签到二维码无效")
         val raw = session.accessToken?.removePrefix("Cookie:")?.trim().orEmpty()
         val cookie = sessionCookie.find(raw)?.groupValues?.get(1)
             ?: raw.takeIf { it.isNotBlank() && '=' !in it && ';' !in it }
             ?: return@withContext result(SignStatus.CREDENTIAL_EXPIRED, "账号缺少 Canvas 登录凭据")
         val request = Request.Builder()
-            .url(url)
+            .url(target)
             .header("Cookie", "_canvas_middle_session=$cookie")
             .get()
             .build()
