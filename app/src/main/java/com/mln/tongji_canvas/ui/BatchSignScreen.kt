@@ -276,9 +276,16 @@ fun BatchSignScreen(
                         }
                         if (result != null) {
                             val html = result.html
+                            if (!result.signed && result.message.isNotBlank()) {
+                                Text(
+                                    result.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
                             Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (!html.isNullOrBlank()) {
@@ -297,6 +304,34 @@ fun BatchSignScreen(
                                             modifier = Modifier.padding(start = 4.dp),
                                             style = MaterialTheme.typography.labelSmall
                                         )
+                                    }
+                                    if (expanded) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                val diagnosticPayload = buildString {
+                                                    appendLine("账号: ${account.displayName}")
+                                                    appendLine("状态: ${result.status.name} · ${result.message}")
+                                                    appendLine("HTTP: ${result.httpCode ?: "-"}")
+                                                    appendLine("URL: $requestUrl")
+                                                    appendLine("--- HTML ---")
+                                                    append(html)
+                                                }
+                                                clipboard.setText(AnnotatedString(diagnosticPayload))
+                                            },
+                                            modifier = Modifier.height(32.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.ContentCopy,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                "复制源码",
+                                                modifier = Modifier.padding(start = 4.dp),
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
                                     }
                                 }
                                 Text(
